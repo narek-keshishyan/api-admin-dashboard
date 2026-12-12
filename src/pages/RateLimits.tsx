@@ -1,6 +1,7 @@
-import { useQuery, useMutation, useMutationState, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { fetchRateLimits, resetRateLimit, RateLimit } from '../api/client';
 import Card from '../components/Card';
+import { useMutationOutcomes } from '../hooks/useMutationOutcomes';
 
 export default function RateLimits() {
   const queryClient = useQueryClient();
@@ -18,11 +19,8 @@ export default function RateLimits() {
     },
   });
 
-  // Endpoints whose reset is still in flight (several can run at once).
-  const resettingEndpoints = useMutationState({
-    filters: { mutationKey: ['resetRateLimit'], status: 'pending' },
-    select: (mutation) => mutation.state.variables as string,
-  });
+  // Latest reset outcome per endpoint (several can run at once).
+  const resetOutcomes = useMutationOutcomes(['resetRateLimit']);
 
   if (isLoading) {
     return (
@@ -66,6 +64,8 @@ export default function RateLimits() {
       <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {rateLimits?.map((rl) => {
           const percent = usagePercent(rl);
+          const outcome = resetOutcomes.get(rl.endpoint);
+          const resetting = outcome?.status === 'pending';
           return (
             <Card key={rl.endpoint} title={rl.endpoint} subtitle={`Resets at ${new Date(rl.resetsAt).toLocaleTimeString()}`}>
               <div className="space-y-3">
@@ -85,11 +85,16 @@ export default function RateLimits() {
 
                 <button
                   onClick={() => resetMutation.mutate(rl.endpoint)}
-                  disabled={resettingEndpoints.includes(rl.endpoint)}
+                  disabled={resetting}
                   className="w-full rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50"
                 >
-                  {resettingEndpoints.includes(rl.endpoint) ? 'Resetting…' : 'Reset Limit'}
+                  {resetting ? 'Resetting…' : 'Reset Limit'}
                 </button>
+                {outcome?.status === 'error' && (
+                  <p role="alert" className="text-sm text-red-600">
+                    {outcome.error?.message || 'Reset failed'}
+                  </p>
+                )}
               </div>
             </Card>
           );

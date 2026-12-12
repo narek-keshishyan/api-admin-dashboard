@@ -105,6 +105,30 @@ describe('Jobs page', () => {
     second.resolve(job('j2', 'pending'));
   });
 
+  it('explains a failed retry on that row, and clears it when retried again', async () => {
+    vi.mocked(fetchJobs).mockResolvedValue([job('j1', 'failed'), job('j2', 'failed')]);
+    vi.mocked(retryJob).mockRejectedValueOnce(new Error('Job j1 has no retries left'));
+
+    const { user } = renderWithProviders(<Jobs />);
+    await screen.findByText('job-j1');
+
+    await user.click(within(rowFor('job-j1')).getByRole('button', { name: 'Retry' }));
+
+    expect(await within(rowFor('job-j1')).findByRole('alert')).toHaveTextContent('Job j1 has no retries left');
+    expect(within(rowFor('job-j1')).getByRole('button', { name: 'Retry' })).toBeEnabled();
+    expect(within(rowFor('job-j2')).queryByRole('alert')).not.toBeInTheDocument();
+    // A failed retry doesn't change the job, so the list isn't reloaded.
+    expect(fetchJobs).toHaveBeenCalledTimes(1);
+
+    const again = deferred<Job>();
+    vi.mocked(retryJob).mockReturnValueOnce(again.promise);
+    await user.click(within(rowFor('job-j1')).getByRole('button', { name: 'Retry' }));
+
+    expect(await within(rowFor('job-j1')).findByRole('button', { name: 'Retrying…' })).toBeDisabled();
+    expect(within(rowFor('job-j1')).queryByRole('alert')).not.toBeInTheDocument();
+    again.resolve(job('j1', 'pending'));
+  });
+
   it('shows a spinner while loading, then the empty message for an empty list', async () => {
     const pending = deferred<Job[]>();
     vi.mocked(fetchJobs).mockReturnValue(pending.promise);

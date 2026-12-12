@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useJobs, usePendingRetries, useRetryJob } from '../hooks/useJobs';
+import { useJobs, useRetryJob, useRetryOutcomes } from '../hooks/useJobs';
 import Table, { Column } from '../components/Table';
 import { Job } from '../api/client';
 
@@ -16,7 +16,7 @@ export default function Jobs() {
   const [filter, setFilter] = useState<string>('all');
   const { data: jobs, isLoading, isError, error } = useJobs(filter);
   const retryMutation = useRetryJob();
-  const retryingIds = usePendingRetries();
+  const retryOutcomes = useRetryOutcomes();
 
   const columns: Column<Job>[] = [
     { header: 'ID', accessor: 'id' },
@@ -33,19 +33,30 @@ export default function Jobs() {
     { header: 'Updated', accessor: (row) => new Date(row.updatedAt).toLocaleString() },
     {
       header: 'Actions',
-      accessor: (row) =>
-        row.status === 'failed' ? (
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              retryMutation.mutate(row.id);
-            }}
-            disabled={retryingIds.includes(row.id)}
-            className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-indigo-700 disabled:opacity-50"
-          >
-            {retryingIds.includes(row.id) ? 'Retrying…' : 'Retry'}
-          </button>
-        ) : null,
+      accessor: (row) => {
+        if (row.status !== 'failed') return null;
+        const outcome = retryOutcomes.get(row.id);
+        const retrying = outcome?.status === 'pending';
+        return (
+          <div>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                retryMutation.mutate(row.id);
+              }}
+              disabled={retrying}
+              className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-indigo-700 disabled:opacity-50"
+            >
+              {retrying ? 'Retrying…' : 'Retry'}
+            </button>
+            {outcome?.status === 'error' && (
+              <p role="alert" className="mt-1 max-w-xs text-xs text-red-600">
+                {outcome.error?.message || 'Retry failed'}
+              </p>
+            )}
+          </div>
+        );
+      },
     },
   ];
 

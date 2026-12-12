@@ -1,5 +1,6 @@
-import { useQuery, useMutation, useMutationState, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { fetchJobs, retryJob } from '../api/client';
+import { useMutationOutcomes } from './useMutationOutcomes';
 
 export function useJobs(status?: string) {
   return useQuery({
@@ -11,12 +12,9 @@ export function useJobs(status?: string) {
 
 const RETRY_JOB_KEY = ['retryJob'];
 
-/** IDs of every job whose retry request is still in flight. */
-export function usePendingRetries(): string[] {
-  return useMutationState({
-    filters: { mutationKey: RETRY_JOB_KEY, status: 'pending' },
-    select: (mutation) => mutation.state.variables as string,
-  });
+/** The latest retry outcome per job ID: in flight, failed (with the error), or done. */
+export function useRetryOutcomes() {
+  return useMutationOutcomes(RETRY_JOB_KEY);
 }
 
 export function useRetryJob() {

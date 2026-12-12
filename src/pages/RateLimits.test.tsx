@@ -109,6 +109,25 @@ describe('Rate Limits page', () => {
     reset.resolve();
   });
 
+  it('explains a failed reset on that endpoint only, and clears it after a successful one', async () => {
+    vi.mocked(fetchRateLimits).mockResolvedValue(limits);
+    vi.mocked(resetRateLimit).mockRejectedValueOnce(new Error('Only admins can reset limits'));
+
+    const { user } = renderWithProviders(<RateLimits />);
+    await screen.findByText('/jobs');
+
+    await user.click(within(card('/jobs')).getByRole('button', { name: 'Reset Limit' }));
+
+    expect(await within(card('/jobs')).findByRole('alert')).toHaveTextContent('Only admins can reset limits');
+    expect(within(card('/jobs')).getByRole('button', { name: 'Reset Limit' })).toBeEnabled();
+    expect(within(card('/users')).queryByRole('alert')).not.toBeInTheDocument();
+
+    vi.mocked(resetRateLimit).mockResolvedValueOnce(undefined);
+    await user.click(within(card('/jobs')).getByRole('button', { name: 'Reset Limit' }));
+
+    await waitFor(() => expect(within(card('/jobs')).queryByRole('alert')).not.toBeInTheDocument());
+  });
+
   it('shows a spinner while loading, then the empty message', async () => {
     const pending = deferred<RateLimit[]>();
     vi.mocked(fetchRateLimits).mockReturnValue(pending.promise);
