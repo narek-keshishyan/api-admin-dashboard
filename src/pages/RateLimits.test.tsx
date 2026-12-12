@@ -73,6 +73,42 @@ describe('Rate Limits page', () => {
     await waitFor(() => expect(screen.getAllByRole('button', { name: 'Reset Limit' })).toHaveLength(3));
   });
 
+  it('treats a zero limit as fully used and clamps out-of-range data, never showing NaN', async () => {
+    vi.mocked(fetchRateLimits).mockResolvedValue([
+      { endpoint: '/blocked', limit: 0, remaining: 0, resetsAt },
+      { endpoint: '/stale', limit: 10, remaining: 12, resetsAt }, // more remaining than the limit
+    ]);
+
+    renderWithProviders(<RateLimits />);
+    await screen.findByText('/blocked');
+
+    expect(screen.queryByText(/NaN/)).not.toBeInTheDocument();
+    expect(card('/blocked')).toHaveTextContent('100%');
+    expect(bar('/blocked')).toHaveStyle({ width: '100%' });
+    expect(bar('/blocked')).toHaveClass('bg-red-500');
+
+    expect(card('/stale')).toHaveTextContent('0%');
+    expect(bar('/stale')).toHaveStyle({ width: '0%' });
+    expect(bar('/stale')).toHaveClass('bg-green-500');
+  });
+
+  it('shows reset progress only on the endpoints being reset', async () => {
+    vi.mocked(fetchRateLimits).mockResolvedValue(limits);
+    const reset = deferred<void>();
+    vi.mocked(resetRateLimit).mockReturnValue(reset.promise);
+
+    const { user } = renderWithProviders(<RateLimits />);
+    await screen.findByText('/jobs');
+
+    await user.click(within(card('/jobs')).getByRole('button', { name: 'Reset Limit' }));
+
+    expect(await within(card('/jobs')).findByRole('button', { name: 'Resetting…' })).toBeDisabled();
+    for (const other of ['/auth/login', '/users']) {
+      expect(within(card(other)).getByRole('button', { name: 'Reset Limit' })).toBeEnabled();
+    }
+    reset.resolve();
+  });
+
   it('shows a spinner while loading, then the empty message', async () => {
     const pending = deferred<RateLimit[]>();
     vi.mocked(fetchRateLimits).mockReturnValue(pending.promise);

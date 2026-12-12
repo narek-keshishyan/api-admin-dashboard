@@ -8,12 +8,28 @@ const apiClient = axios.create({
   timeout: 10000,
 });
 
+/**
+ * The human-readable message in an error response body, if any. NestJS sends
+ * `message` as a string, or as an array of strings for validation errors.
+ */
+function serverMessage(data: unknown): string | undefined {
+  const message = (data as { message?: unknown } | null | undefined)?.message;
+  if (typeof message === 'string' && message.trim()) return message.trim();
+  if (Array.isArray(message)) {
+    const parts = message.filter((m): m is string => typeof m === 'string' && m.trim() !== '');
+    if (parts.length) return parts.join('; ');
+  }
+  return undefined;
+}
+
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
-    const message =
-      error.response?.data?.message || error.message || 'An unexpected error occurred';
-    console.error('[API Error]', message);
+    const fromServer = serverMessage(error.response?.data);
+    // Surface the server's explanation (e.g. "Too many requests") instead of
+    // axios's generic "Request failed with status code 429".
+    if (fromServer) error.message = fromServer;
+    console.error('[API Error]', error.message || 'An unexpected error occurred');
     return Promise.reject(error);
   },
 );

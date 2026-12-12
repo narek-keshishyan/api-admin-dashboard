@@ -113,7 +113,7 @@ describe('endpoint functions', () => {
 });
 
 describe('response error interceptor', () => {
-  it("logs the server's message and rejects with the original axios error", async () => {
+  it("puts the server's message on the rejected axios error, so pages can show it", async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     failTransport(429, { message: 'Too many requests for /jobs' });
 
@@ -121,9 +121,32 @@ describe('response error interceptor', () => {
 
     expect(err).toBeInstanceOf(AxiosError);
     expect((err as AxiosError).response?.status).toBe(429);
-    // The friendly message is only logged; the rejected error keeps axios's own message.
-    expect((err as AxiosError).message).toBe('Request failed with status code 429');
+    expect((err as AxiosError).message).toBe('Too many requests for /jobs');
     expect(consoleError).toHaveBeenCalledWith('[API Error]', 'Too many requests for /jobs');
+  });
+
+  it('joins NestJS-style validation messages (an array) into one readable line', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    failTransport(400, {
+      statusCode: 400,
+      message: ['email must be an email', 'name should not be empty'],
+      error: 'Bad Request',
+    });
+
+    await expect(fetchUsers()).rejects.toThrow('email must be an email; name should not be empty');
+  });
+
+  it('ignores a message that is empty or not text', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    failTransport(500, { message: '   ' });
+    await expect(fetchUsers()).rejects.toThrow('Request failed with status code 500');
+
+    failTransport(500, { message: { nested: true } });
+    await expect(fetchUsers()).rejects.toThrow('Request failed with status code 500');
+
+    failTransport(400, { message: [] });
+    await expect(fetchUsers()).rejects.toThrow('Request failed with status code 400');
   });
 
   it('falls back to the axios message, then to a generic one, when the body has no message', async () => {

@@ -4,10 +4,30 @@ import Table, { Column } from '../components/Table';
 import Card from '../components/Card';
 import { User } from '../api/client';
 
+function CloseButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      className="absolute right-4 top-4 rounded-lg p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600"
+      aria-label="Close"
+    >
+      <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+      </svg>
+    </button>
+  );
+}
+
 export default function Users() {
   const { data: users, isLoading, isError, error } = useUsers();
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
-  const { data: userDetail, isLoading: isDetailLoading } = useUser(selectedUserId ?? '');
+  const {
+    data: userDetail,
+    isLoading: isDetailLoading,
+    isError: isDetailError,
+    error: detailError,
+  } = useUser(selectedUserId ?? '');
+  const closeDetails = () => setSelectedUserId(null);
 
   const columns: Column<User>[] = [
     { header: 'ID', accessor: 'id' },
@@ -35,17 +55,15 @@ export default function Users() {
             <div className="flex items-center justify-center rounded-2xl border border-gray-200 bg-white p-8">
               <div className="h-8 w-8 animate-spin rounded-full border-4 border-indigo-200 border-t-indigo-600" />
             </div>
+          ) : isDetailError ? (
+            <div className="relative rounded-2xl border border-red-200 bg-red-50 p-6 text-red-600">
+              <CloseButton onClick={closeDetails} />
+              <p className="font-semibold">Failed to load user details</p>
+              <p className="mt-1 text-sm">{(detailError as Error).message}</p>
+            </div>
           ) : userDetail ? (
             <Card title="User Details" className="relative">
-              <button
-                onClick={() => setSelectedUserId(null)}
-                className="absolute right-4 top-4 rounded-lg p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600"
-                aria-label="Close"
-              >
-                <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
+              <CloseButton onClick={closeDetails} />
               <dl className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <dt className="text-sm font-medium text-gray-500">Name</dt>

@@ -76,6 +76,22 @@ describe('Users page', () => {
     expect(screen.getByText('Alan Turing')).toBeInTheDocument();
   });
 
+  it('explains a failed details request in the panel, which can still be closed', async () => {
+    vi.mocked(fetchUsers).mockResolvedValue(users);
+    vi.mocked(fetchUserById).mockRejectedValue(new Error('User u2 not found'));
+
+    const { user } = renderWithProviders(<Users />);
+    await user.click(await screen.findByText('Alan Turing'));
+
+    expect(await screen.findByText('Failed to load user details')).toBeInTheDocument();
+    expect(screen.getByText('User u2 not found')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+
+    await waitFor(() => expect(screen.queryByText('Failed to load user details')).not.toBeInTheDocument());
+    expect(screen.getByText('Alan Turing')).toBeInTheDocument();
+  });
+
   it('shows the empty message when there are no users', async () => {
     vi.mocked(fetchUsers).mockResolvedValue([]);
 

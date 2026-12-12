@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useMutationState, useQueryClient } from '@tanstack/react-query';
 import { fetchRateLimits, resetRateLimit, RateLimit } from '../api/client';
 import Card from '../components/Card';
 
@@ -11,10 +11,17 @@ export default function RateLimits() {
   });
 
   const resetMutation = useMutation({
+    mutationKey: ['resetRateLimit'],
     mutationFn: resetRateLimit,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['rate-limits'] });
     },
+  });
+
+  // Endpoints whose reset is still in flight (several can run at once).
+  const resettingEndpoints = useMutationState({
+    filters: { mutationKey: ['resetRateLimit'], status: 'pending' },
+    select: (mutation) => mutation.state.variables as string,
   });
 
   if (isLoading) {
@@ -34,8 +41,13 @@ export default function RateLimits() {
     );
   }
 
-  const usagePercent = (rl: RateLimit) =>
-    Math.round(((rl.limit - rl.remaining) / rl.limit) * 100);
+  // A limit of 0 allows no requests, so it counts as fully used. Clamp to
+  // 0–100 so stale or inconsistent data can't produce a negative or >100% bar.
+  const usagePercent = (rl: RateLimit) => {
+    if (rl.limit <= 0) return 100;
+    const percent = Math.round(((rl.limit - rl.remaining) / rl.limit) * 100);
+    return Math.min(100, Math.max(0, percent));
+  };
 
   const barColor = (percent: number) => {
     if (percent >= 90) return 'bg-red-500';
@@ -73,10 +85,10 @@ export default function RateLimits() {
 
                 <button
                   onClick={() => resetMutation.mutate(rl.endpoint)}
-                  disabled={resetMutation.isPending}
+                  disabled={resettingEndpoints.includes(rl.endpoint)}
                   className="w-full rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50"
                 >
-                  {resetMutation.isPending ? 'Resetting…' : 'Reset Limit'}
+                  {resettingEndpoints.includes(rl.endpoint) ? 'Resetting…' : 'Reset Limit'}
                 </button>
               </div>
             </Card>

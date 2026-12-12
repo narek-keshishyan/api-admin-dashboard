@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useJobs, useRetryJob } from '../hooks/useJobs';
+import { useJobs, usePendingRetries, useRetryJob } from '../hooks/useJobs';
 import Table, { Column } from '../components/Table';
 import { Job } from '../api/client';
 
@@ -16,6 +16,7 @@ export default function Jobs() {
   const [filter, setFilter] = useState<string>('all');
   const { data: jobs, isLoading, isError, error } = useJobs(filter);
   const retryMutation = useRetryJob();
+  const retryingIds = usePendingRetries();
 
   const columns: Column<Job>[] = [
     { header: 'ID', accessor: 'id' },
@@ -39,10 +40,10 @@ export default function Jobs() {
               e.stopPropagation();
               retryMutation.mutate(row.id);
             }}
-            disabled={retryMutation.isPending}
+            disabled={retryingIds.includes(row.id)}
             className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-indigo-700 disabled:opacity-50"
           >
-            {retryMutation.isPending ? 'Retrying…' : 'Retry'}
+            {retryingIds.includes(row.id) ? 'Retrying…' : 'Retry'}
           </button>
         ) : null,
     },

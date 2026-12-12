@@ -78,6 +78,33 @@ describe('Jobs page', () => {
     expect(within(rowFor('job-j3')).getByText('pending')).toBeInTheDocument();
   });
 
+  it('shows retry progress only on the rows being retried, even with two in flight', async () => {
+    vi.mocked(fetchJobs).mockResolvedValue([job('j1', 'failed'), job('j2', 'failed'), job('j3', 'failed')]);
+    const first = deferred<Job>();
+    const second = deferred<Job>();
+    vi.mocked(retryJob).mockImplementation((id) => (id === 'j1' ? first.promise : second.promise));
+
+    const { user } = renderWithProviders(<Jobs />);
+    await screen.findByText('job-j1');
+
+    await user.click(within(rowFor('job-j1')).getByRole('button', { name: 'Retry' }));
+    expect(await within(rowFor('job-j1')).findByRole('button', { name: 'Retrying…' })).toBeDisabled();
+    expect(within(rowFor('job-j2')).getByRole('button', { name: 'Retry' })).toBeEnabled();
+    expect(within(rowFor('job-j3')).getByRole('button', { name: 'Retry' })).toBeEnabled();
+
+    await user.click(within(rowFor('job-j2')).getByRole('button', { name: 'Retry' }));
+    expect(await within(rowFor('job-j2')).findByRole('button', { name: 'Retrying…' })).toBeDisabled();
+    // j1's request is still running, so its button must stay in progress.
+    expect(within(rowFor('job-j1')).getByRole('button', { name: 'Retrying…' })).toBeDisabled();
+
+    first.resolve(job('j1', 'pending'));
+    await waitFor(() =>
+      expect(within(rowFor('job-j1')).getByRole('button', { name: 'Retry' })).toBeEnabled(),
+    );
+    expect(within(rowFor('job-j2')).getByRole('button', { name: 'Retrying…' })).toBeDisabled();
+    second.resolve(job('j2', 'pending'));
+  });
+
   it('shows a spinner while loading, then the empty message for an empty list', async () => {
     const pending = deferred<Job[]>();
     vi.mocked(fetchJobs).mockReturnValue(pending.promise);
