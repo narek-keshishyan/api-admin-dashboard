@@ -1,3 +1,5 @@
+[![CI](https://github.com/narek-keshishyan/api-admin-dashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/narek-keshishyan/api-admin-dashboard/actions/workflows/ci.yml)
+
 # API Admin Dashboard
 
 A modern admin dashboard built with **React**, **TypeScript**, and **Vite** for managing backend services such as jobs, users, and rate limits.
@@ -59,7 +61,7 @@ src/
 
 ### Prerequisites
 
-- Node.js ≥ 18
+- Node.js ≥ 22.12 (needed by the test runner; matches CI)
 - npm or yarn
 
 ### Install & Run
@@ -77,6 +79,20 @@ npm run build
 # Preview production build
 npm run preview
 ```
+
+### Testing
+
+Tests use [Vitest](https://vitest.dev/) with [Testing Library](https://testing-library.com/) in a jsdom environment. They mock the API layer, so no backend is needed. Vitest 5 needs Node.js 22.12 or newer.
+
+```bash
+# Run the suite once (what CI runs)
+npm test
+
+# Re-run on file changes
+npm run test:watch
+```
+
+Test files sit next to the code they cover (`*.test.ts` / `*.test.tsx`); shared helpers are in `src/test/`. CI (`.github/workflows/ci.yml`) runs `npm ci`, `npm run build` and `npm test` on Node 22 and 24 for every push and pull request to `main`.
 
 ### Environment Variables
 
